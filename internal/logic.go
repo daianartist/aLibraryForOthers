@@ -57,14 +57,14 @@ func (p *BasicCSVParser) ReadLine(r io.Reader) (string, error) {
 	rawLine := lineBuffer.String()
 	p.lastLine = p.trimTerminator(rawLine)
 
-	// Этап 2: Проверка ErrQuote
+	// Проверка ErrQuote
 	quoteCount := strings.Count(p.lastLine, "\"")
 	if quoteCount%2 != 0 {
 		p.fields = nil // Очистка полей при ошибке
 		return "", ErrQuote
 	}
 
-	// Этап 2: Парсинг полей
+	// Парсинг полей
 	p.fields = p.parseFields(p.lastLine)
 
 	return p.lastLine, nil
