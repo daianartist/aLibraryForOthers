@@ -7,121 +7,125 @@ import (
 	"strings"
 )
 
-// Структура реализации
 type BasicCSVParser struct {
-	lastLine   string
-	fields     []string
-	eofReached bool
+	br       *bufio.Reader
+	lastLine string
+	fields   []string
+	eof      bool
 }
 
-// Конструктор
+// Constructor
 func NewCSVParser() CSVParser {
 	return &BasicCSVParser{
 		fields: make([]string, 0),
 	}
 }
 
-// ReadLine: Чтение строки до разделителя, проверка ErrQuote и вызов парсинга полей.
+func (p *BasicCSVParser) initReader(r io.Reader) {
+	if p.br == nil {
+		p.br = bufio.NewReader(r)
+	}
+}
+
 func (p *BasicCSVParser) ReadLine(r io.Reader) (string, error) {
-	if p.eofReached {
+	if p.eof {
 		return "", io.EOF
 	}
 
-	// Используем bufio.Reader для буферизированного чтения
-	br, ok := r.(*bufio.Reader)
-	if !ok {
-		br = bufio.NewReader(r)
-	}
+	p.initReader(r)
+	var buf bytes.Buffer
 
-	var lineBuffer bytes.Buffer
 	for {
-		segment, err := br.ReadBytes('\n')
-		if len(segment) > 0 {
-			lineBuffer.Write(segment)
+		chunk, err := p.br.ReadBytes('\n')
+		if len(chunk) > 0 {
+			buf.Write(chunk)
 		}
 
 		if err == nil {
-			break // Нашли \n
+			break
 		}
+
 		if err == io.EOF {
-			if lineBuffer.Len() > 0 {
+			if buf.Len() > 0 {
 				break
 			}
-			p.eofReached = true
-			p.fields = nil // Сброс полей при достижении EOF
+			p.eof = true
 			return "", io.EOF
 		}
+
 		return "", err
 	}
 
-	rawLine := lineBuffer.String()
-	p.lastLine = p.trimTerminator(rawLine)
+	raw := buf.String()
+	line := trim(raw)
+	p.lastLine = line
 
-	// Проверка ErrQuote
-	quoteCount := strings.Count(p.lastLine, "\"")
-	if quoteCount%2 != 0 {
-		p.fields = nil // Очистка полей при ошибке
+	// check quotes
+	if !isValidQuotes(line) {
+		p.fields = nil
 		return "", ErrQuote
 	}
 
-	// Парсинг полей
-	p.fields = p.parseFields(p.lastLine)
+	p.fields = parseCSVFields(line)
 
-	return p.lastLine, nil
+	return line, nil
 }
 
-// Вспомогательная функция для удаления терминатора строки
-func (p *BasicCSVParser) trimTerminator(line string) string {
-	length := len(line)
-	if length == 0 {
-		return line
-	}
-
-	if line[length-1] == '\n' {
-		length--
-	}
-
-	if length > 0 && line[length-1] == '\r' {
-		length--
-	}
-	return line[:length]
+func trim(s string) string {
+	s = strings.TrimSuffix(s, "\n")
+	s = strings.TrimSuffix(s, "\r")
+	return s
 }
 
-// parseFields: Разбивает строку на поля, обрабатывая кавычки и запятые.
-func (p *BasicCSVParser) parseFields(line string) []string {
-	var fields []string
-	var currentField strings.Builder
-	inQuotes := false
+// CSV quote validation
+func isValidQuotes(s string) bool {
+	in := false
 
-	for i := 0; i < len(line); i++ {
-		char := line[i]
-
-		if char == '"' {
-			if i+1 < len(line) && line[i+1] == '"' && inQuotes {
-				currentField.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		if s[i] == '"' {
+			// escaped ""
+			if i+1 < len(s) && s[i+1] == '"' {
 				i++
-			} else {
-				inQuotes = !inQuotes
+				continue
 			}
-		} else if char == ',' && !inQuotes {
-			fields = append(fields, currentField.String())
-			currentField.Reset()
-		} else {
-			currentField.WriteByte(char)
+			in = !in
 		}
 	}
 
-	fields = append(fields, currentField.String())
-
-	// Корректная обработка полностью пустых строк
-	if len(fields) == 1 && fields[0] == "" && strings.TrimSpace(line) == "" {
-		return []string{}
-	}
-
-	return fields
+	return !in // quotes must close
 }
 
-// GetField: Возвращает n-е поле.
+func parseCSVFields(line string) []string {
+	var f []string
+	var cur strings.Builder
+	in := false
+
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+
+		if c == '"' {
+			if i+1 < len(line) && line[i+1] == '"' {
+				cur.WriteByte('"')
+				i++
+			} else {
+				in = !in
+			}
+			continue
+		}
+
+		if c == ',' && !in {
+			f = append(f, cur.String())
+			cur.Reset()
+			continue
+		}
+
+		cur.WriteByte(c)
+	}
+
+	f = append(f, cur.String())
+	return f
+}
+
 func (p *BasicCSVParser) GetField(n int) (string, error) {
 	if n < 0 || n >= len(p.fields) {
 		return "", ErrFieldCount
@@ -129,7 +133,6 @@ func (p *BasicCSVParser) GetField(n int) (string, error) {
 	return p.fields[n], nil
 }
 
-// GetNumberOfFields: Возвращает количество полей.
 func (p *BasicCSVParser) GetNumberOfFields() int {
 	return len(p.fields)
 }

@@ -15,10 +15,11 @@ func main() {
 	}
 	defer file.Close()
 
-	var csvparser internal.CSVParser = internal.NewCSVParser()
+	csvparser := internal.NewCSVParser()
 
-	fmt.Println("--- Start reading line and parsing ---")
+	fmt.Println("--- Start reading ---")
 	lineNum := 1
+
 	for {
 		line, err := csvparser.ReadLine(file)
 		if err != nil {
@@ -30,19 +31,18 @@ func main() {
 			return
 		}
 
-		numFields := csvparser.GetNumberOfFields()
-		firstField, errField := csvparser.GetField(0)
+		count := csvparser.GetNumberOfFields()
 
-		if numFields > 0 || len(line) > 0 { // Избегаем логов для пустых строк
-			if errField != nil {
-				fmt.Printf("Error getting first field on line %d: %v\n", lineNum, errField)
+		if count > 0 || len(line) > 0 {
+			first, err := csvparser.GetField(0)
+			if err != nil {
+				fmt.Printf("Line %d | Err: %v\n", lineNum, err)
 			}
-			fmt.Printf("Line %d | Fields: %d | First field: \"%s\"\n", lineNum, numFields, firstField)
+			fmt.Printf("Line %d | Fields: %d | First: \"%s\"\n", lineNum, count, first)
 		}
 
 		lineNum++
 	}
 
-	// Тестирование поведения GetNumberOfFields после EOF
-	fmt.Printf("Final check: Fields after EOF: %d\n", csvparser.GetNumberOfFields())
+	fmt.Printf("Final check: fields after EOF = %d\n", csvparser.GetNumberOfFields())
 }

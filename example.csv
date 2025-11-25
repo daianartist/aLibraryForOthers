@@ -1,3 +1,8 @@
-Header A,Header B
-Data 1,"Data 2 with comma, inside quotes"
-3,4
+Header A,Header B,"Header C"
+101,Alice,Basic
+202,"Bob, Jr.",Field with ""quote""
+303,,
+,,"End"
+
+Unbalanced Quote,"Field
+EOF,EOF
