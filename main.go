@@ -37,7 +37,9 @@ func NewCSVParser() CSVParser {
 	}
 }
 
-// ReadLine: Чтение строки до разделителя (\n, \r\n, \r)
+// --- Методы реализации CSVParser ---
+
+// ReadLine: Чтение строки до разделителя (\n, \r\n, \r), проверка ErrQuote и вызов парсинга полей.
 func (p *BasicCSVParser) ReadLine(r io.Reader) (string, error) {
 	if p.eofReached {
 		return "", io.EOF
@@ -66,6 +68,7 @@ func (p *BasicCSVParser) ReadLine(r io.Reader) (string, error) {
 				break
 			}
 			p.eofReached = true
+			p.fields = nil // Сброс полей при достижении EOF
 			return "", io.EOF
 		}
 		return "", err
@@ -104,7 +107,6 @@ func (p *BasicCSVParser) trimTerminator(line string) string {
 	return line[:length]
 }
 
-// --- Этап 2: Новая вспомогательная функция для парсинга полей ---
 // parseFields: Разбивает строку на поля, обрабатывая кавычки и запятые.
 func (p *BasicCSVParser) parseFields(line string) []string {
 	var fields []string
@@ -135,24 +137,32 @@ func (p *BasicCSVParser) parseFields(line string) []string {
 	// Добавляем последнее поле
 	fields = append(fields, currentField.String())
 
+	// Корректная обработка полностью пустых строк (если они не считаются 1 полем)
+	if len(fields) == 1 && fields[0] == "" && strings.TrimSpace(line) == "" {
+		return []string{}
+	}
+
 	return fields
 }
 
-// GetField: Заглушка (теперь использует p.fields)
+// GetField: Возвращает n-е поле (ФИНАЛЬНАЯ РЕАЛИЗАЦИЯ).
 func (p *BasicCSVParser) GetField(n int) (string, error) {
+	// Проверка диапазона: n < 0 или n за пределами количества полей
 	if n < 0 || n >= len(p.fields) {
 		return "", ErrFieldCount
 	}
-	// NOTE: На Этапе 3 нужно убедиться, что поле не включает окружающие кавычки.
 	return p.fields[n], nil
 }
 
-// GetNumberOfFields: Заглушка (теперь использует p.fields)
+// GetNumberOfFields: Возвращает количество полей (ФИНАЛЬНАЯ РЕАЛИЗАЦИЯ).
 func (p *BasicCSVParser) GetNumberOfFields() int {
 	return len(p.fields)
 }
 
+// --- Точка входа в программу (для тестирования) ---
+
 func main() {
+	// Для запуска убедитесь, что в директории есть файл "example.csv"
 	file, err := os.Open("example.csv")
 	if err != nil {
 		fmt.Println("Error opening file:", err)
@@ -162,7 +172,7 @@ func main() {
 
 	var csvparser CSVParser = NewCSVParser()
 
-	fmt.Println("--- Start reading line ---")
+	fmt.Println("--- Start reading line and parsing ---")
 	lineNum := 1
 	for {
 		line, err := csvparser.ReadLine(file)
@@ -171,16 +181,30 @@ func main() {
 				fmt.Println("--- End of file ---")
 				break
 			}
-			// Проверка на ErrQuote
+			// Проверка на ErrQuote или другие ошибки чтения
 			fmt.Printf("Error reading line %d: %v\n", lineNum, err)
+
+			// Показываем, что GetField/GetNumberOfFields ведут себя корректно после ошибки
+			fmt.Printf("Fields after error: %d\n", csvparser.GetNumberOfFields())
+
 			return
 		}
 
-		// Теперь можно тестировать GetNumberOfFields и GetField
+		// Тестирование финального функционала
 		numFields := csvparser.GetNumberOfFields()
-		firstField, _ := csvparser.GetField(0)
+		firstField, errField := csvparser.GetField(0)
 
-		fmt.Printf("СLine %d (Lenth: %d) | Fields: %d | First: \"%s\"\n", lineNum, len(line), numFields, firstField)
+		// Пропускаем вывод, если строка пуста и парсер вернул 0 полей
+		if numFields > 0 || strings.TrimSpace(line) != "" {
+			if errField != nil {
+				fmt.Printf("Error getting first field on line %d: %v\n", lineNum, errField)
+			}
+			fmt.Printf("Line %d | Fields: %d | First field: \"%s\"\n", lineNum, numFields, firstField)
+		}
+
 		lineNum++
 	}
+
+	// Тестирование поведения GetNumberOfFields после EOF
+	fmt.Printf("Final check: Fields after EOF: %d\n", csvparser.GetNumberOfFields())
 }
