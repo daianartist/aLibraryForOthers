@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 )
 
 // 1. Глобальные ошибки
@@ -73,7 +74,15 @@ func (p *BasicCSVParser) ReadLine(r io.Reader) (string, error) {
 	rawLine := lineBuffer.String()
 	p.lastLine = p.trimTerminator(rawLine)
 
-	p.fields = nil
+	// --- Этап 2: Проверка ErrQuote ---
+	quoteCount := strings.Count(p.lastLine, "\"")
+	if quoteCount%2 != 0 {
+		p.fields = nil // Очистка полей при ошибке
+		return "", ErrQuote
+	}
+
+	// --- Этап 2: Парсинг полей ---
+	p.fields = p.parseFields(p.lastLine)
 
 	return p.lastLine, nil
 }
@@ -95,15 +104,50 @@ func (p *BasicCSVParser) trimTerminator(line string) string {
 	return line[:length]
 }
 
-// GetField: Заглушка
+// --- Этап 2: Новая вспомогательная функция для парсинга полей ---
+// parseFields: Разбивает строку на поля, обрабатывая кавычки и запятые.
+func (p *BasicCSVParser) parseFields(line string) []string {
+	var fields []string
+	var currentField strings.Builder
+	inQuotes := false
+
+	for i := 0; i < len(line); i++ {
+		char := line[i]
+
+		if char == '"' {
+			// Проверяем на экранированную кавычку ("") внутри поля в кавычках
+			if i+1 < len(line) && line[i+1] == '"' && inQuotes {
+				currentField.WriteByte('"')
+				i++ // Пропускаем вторую кавычку
+			} else {
+				inQuotes = !inQuotes // Вход/выход из состояния кавычек
+			}
+		} else if char == ',' && !inQuotes {
+			// Нашли разделитель вне кавычек
+			fields = append(fields, currentField.String())
+			currentField.Reset()
+		} else {
+			// Обычный символ или запятая внутри кавычек
+			currentField.WriteByte(char)
+		}
+	}
+
+	// Добавляем последнее поле
+	fields = append(fields, currentField.String())
+
+	return fields
+}
+
+// GetField: Заглушка (теперь использует p.fields)
 func (p *BasicCSVParser) GetField(n int) (string, error) {
 	if n < 0 || n >= len(p.fields) {
 		return "", ErrFieldCount
 	}
+	// NOTE: На Этапе 3 нужно убедиться, что поле не включает окружающие кавычки.
 	return p.fields[n], nil
 }
 
-// GetNumberOfFields: Заглушка
+// GetNumberOfFields: Заглушка (теперь использует p.fields)
 func (p *BasicCSVParser) GetNumberOfFields() int {
 	return len(p.fields)
 }
@@ -127,11 +171,16 @@ func main() {
 				fmt.Println("--- End of file ---")
 				break
 			}
+			// Проверка на ErrQuote
 			fmt.Printf("Error reading line %d: %v\n", lineNum, err)
 			return
 		}
 
-		fmt.Printf("СLine %d (Lenth: %d): \"%s\"\n", lineNum, len(line), line)
+		// Теперь можно тестировать GetNumberOfFields и GetField
+		numFields := csvparser.GetNumberOfFields()
+		firstField, _ := csvparser.GetField(0)
+
+		fmt.Printf("СLine %d (Lenth: %d) | Fields: %d | First: \"%s\"\n", lineNum, len(line), numFields, firstField)
 		lineNum++
 	}
 }
