@@ -17,8 +17,8 @@ func main() {
 
 	csvparser := internal.NewCSVParser()
 
-	fmt.Println("--- Start reading ---")
 	lineNum := 1
+	fmt.Println("--- Start reading ---")
 
 	for {
 		line, err := csvparser.ReadLine(file)
@@ -27,20 +27,26 @@ func main() {
 				fmt.Println("--- End of file ---")
 				break
 			}
+
 			fmt.Printf("Error reading line %d: %v\n", lineNum, err)
 			return
 		}
 
-		count := csvparser.GetNumberOfFields()
+		fieldCount := csvparser.GetNumberOfFields()
 
-		if count > 0 || len(line) > 0 {
-			first, err := csvparser.GetField(0)
+		fmt.Printf("Line %d: \"%s\"\n", lineNum, line)
+		fmt.Printf("Fields: %d\n", fieldCount)
+
+		for i := 0; i < fieldCount; i++ {
+			val, err := csvparser.GetField(i)
 			if err != nil {
-				fmt.Printf("Line %d | Err: %v\n", lineNum, err)
+				fmt.Printf("  Field %d ERROR: %v\n", i+1, err)
+				return
 			}
-			fmt.Printf("Line %d | Fields: %d | First: \"%s\"\n", lineNum, count, first)
+			fmt.Printf("  Field %d: %s\n", i+1, val)
 		}
 
+		fmt.Println()
 		lineNum++
 	}
 
